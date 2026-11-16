@@ -21,7 +21,6 @@ model Conversation {
 
   character String
   rules     String
-  facts     String
   //Français par défault. Il faudra créer un enum pour d'autres langues
   langage   String   @default("français")
   date      DateTime @default(now())
@@ -31,6 +30,15 @@ model Conversation {
 
   //Relations
   messages Message[]
+  facts    Facts[]
+}
+
+model Facts {
+  id             Int          @id @unique @default(autoincrement())
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  conversationId Int
+  content        String
+  embedding      Float[]
 }
 
 model Message {

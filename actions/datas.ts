@@ -3,7 +3,13 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "../lib/prisma";
 import { defaultContext } from "@/lib/llm";
-import { getFactsByMistral, mistralAPI } from "@/lib/mistral";
+import {
+  getEmbeddings,
+  getFactStatusFromGreyZone,
+  getFactsByMistral,
+  mistralAPI,
+} from "@/lib/mistral";
+import { cosineSimilarity } from "@/utils/embeddingsSimilarity";
 
 export const getConversation = async () => {
   const session = await auth();
@@ -25,7 +31,6 @@ export const getConversation = async () => {
         character: defaultContext.character,
         rules: defaultContext.rules,
         userId: session.user.id,
-        facts: "",
       },
     });
     return { success: true as const, data: newConversation };
@@ -64,14 +69,43 @@ export const getMessages = async () => {
   return { success: true as const, data: messages.reverse() };
 };
 
-//On récupère les faits marquants
-export const getFacts = async () => {
+//On transforme l'input user en vecteur, puis on recherche les facts qui s'en rapproche, ce qui nous permettra d'injecter ces facts dans l'appel Mistral de la réponse au user
+
+export const getFacts = async (userInput: string) => {
+  const userEmbedding = await getEmbeddings([userInput]);
+  if (!userEmbedding.success)
+    return { success: false as const, data: "Erreur création embedding" };
+
+  const embedding = userEmbedding.data[0]?.embedding;
+
+  if (!embedding)
+    return { success: false as const, data: "Erreur création embedding" };
+
   const conversation = await getConversation();
 
   if (!conversation.success)
     return { success: false as const, data: "Il y a eu une erreur" };
 
-  return { success: true as const, data: conversation.data.facts };
+  const facts = await prisma.facts.findMany({
+    where: {
+      conversationId: conversation.data.id,
+    },
+    select: {
+      embedding: true,
+      content: true,
+    },
+  });
+  // On vérifie et obtient les 5 meilleurs facts
+  const compatiblesFacts = facts
+    .map((fact) => ({
+      content: fact.content,
+      score: cosineSimilarity(fact.embedding, embedding),
+    }))
+    .filter((fact) => fact.score >= 0.8)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((fact) => fact.content);
+  return { success: true as const, data: compatiblesFacts };
 };
 
 //On sauvegarde le message du User.
@@ -104,31 +138,106 @@ export const updateFacts = async () => {
   if (!messages.success)
     return { success: false as const, data: messages.data };
 
-  const actualFacts = await getFacts();
-  if (!actualFacts.success)
-    return { success: false as const, data: messages.data };
+  const factsToCheck = await getFactsByMistral(messages.data);
 
-  const facts = await getFactsByMistral(
-    conversation.data,
-    messages.data,
-    actualFacts.data,
-  );
-  if (!facts.success) return { success: false as const, data: messages.data };
+  if (!factsToCheck.success)
+    return { success: false as const, data: factsToCheck.data };
 
-  console.log("Les faits marquandts : " + JSON.stringify(facts.data));
-
-  await prisma.conversation.update({
+  const actualFacts = await prisma.facts.findMany({
     where: {
-      id: conversation.data.id,
+      conversationId: conversation.data.id,
     },
-    data: {
-      facts: facts.data,
+    select: {
+      id: true,
+      embedding: true,
+      content: true,
     },
   });
+
+  const embeddingsResults = await getEmbeddings(factsToCheck.data);
+  if (!embeddingsResults.success)
+    return { success: false, data: embeddingsResults.data };
+
+  for (let i = 0; i < embeddingsResults.data.length; i++) {
+    const embedding = embeddingsResults.data[i].embedding;
+    if (!embedding) return;
+
+    let bestScore = 0;
+    let bestFact = null;
+
+    for (let fact of actualFacts) {
+      const score = cosineSimilarity(embedding, fact.embedding);
+      //
+      console.log("Le score est de : " + score);
+      if (score > bestScore) {
+        bestScore = score;
+        bestFact = fact;
+      }
+    }
+
+    if (bestScore < 0.8) {
+      await prisma.facts.create({
+        data: {
+          conversationId: conversation.data.id,
+          content: factsToCheck.data[i],
+          embedding: embedding,
+        },
+      });
+    } else if (bestScore < 0.95 && bestFact) {
+      const response = await getFactStatusFromGreyZone(
+        factsToCheck.data[i],
+        bestFact.content,
+      );
+      if (!response.success) return { success: false, data: response.data };
+      const greyZoneStatus = response.data;
+      //
+      console.log(
+        "la réponse sur le status gir est : " +
+          greyZoneStatus.status +
+          " Pour la différence entre " +
+          factsToCheck.data[i] +
+          " et " +
+          bestFact.content,
+      );
+      switch (greyZoneStatus.status) {
+        case "ADD":
+          //
+          console.log("On ajoute : " + factsToCheck.data[i]);
+          await prisma.facts.create({
+            data: {
+              conversationId: conversation.data.id,
+              content: factsToCheck.data[i],
+              embedding: embedding,
+            },
+          });
+          break;
+        case "UPDATE":
+          //
+          console.log("On update : " + factsToCheck.data[i]);
+          await prisma.facts.update({
+            where: {
+              id: bestFact.id,
+            },
+            data: {
+              conversationId: conversation.data.id,
+              content: factsToCheck.data[i],
+              embedding: embedding,
+            },
+          });
+          break;
+        default:
+          //
+          console.log("On ne fait rien");
+          return;
+      }
+    }
+  }
 };
 
+//Check si on importe bien les faits dans l'appel MSITAL API qui gère la réponse.
+
 //On sauvegarde la réponse du llm.
-export const saveLLMMessage = async () => {
+export const saveLLMMessage = async (input: string) => {
   const conversation = await getConversation();
 
   if (!conversation.success)
@@ -139,8 +248,9 @@ export const saveLLMMessage = async () => {
   if (!messages.success)
     return { success: false as const, data: messages.data };
 
-  const facts = await getFacts();
-  if (!facts.success) return { success: false as const, data: messages.data };
+  const facts = await getFacts(input);
+
+  if (!facts.success) return { success: false as const, data: facts.data };
 
   const message = await mistralAPI(
     conversation.data,
@@ -171,6 +281,12 @@ export const deleteConversation = async () => {
   if (!conversation.success)
     return { success: false as const, data: "Il y a eu un problème" };
 
+  const deletedFacts = await prisma.facts.deleteMany({
+    where: {
+      conversationId: conversation.data.id,
+    },
+  });
+
   const deletedMessages = await prisma.message.deleteMany({
     where: {
       conversationId: conversation.data.id,
@@ -183,7 +299,7 @@ export const deleteConversation = async () => {
     },
   });
 
-  if (!deletedConversation || !deletedMessages) {
+  if (!deletedConversation || !deletedMessages || !deletedFacts) {
     return { success: false as const, data: "Il y a eu un problème" };
   } else {
     return { success: true as const, data: "Conversation bien supprimée" };

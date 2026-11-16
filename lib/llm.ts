@@ -1,4 +1,4 @@
-import { Conversation, Message } from "@/app/generated/prisma/client";
+import { Conversation, Message, Role } from "@/app/generated/prisma/client";
 
 export const defaultContext = {
   character: "Tu es une boulangère qui vends du pain dans une boulangerie",
@@ -11,7 +11,7 @@ export const defaultContext = {
 export const getLlmMessage = (
   conversation: Conversation,
   messages: Message[],
-  facts: string,
+  facts: string[],
 ) => {
   return (
     "Tu es une personne qui discute avec l'utilisateur du site. Voici le contexte de la conversation :" +
@@ -23,23 +23,31 @@ export const getLlmMessage = (
     `Pour répondre correctement, tu dois prendre en compte les derniers échanges.` +
     `Dans ces messages il y a ce que ton personnage dit et ce que le user dit : ${messages.map((message) => message.content).join(",")}` +
     `Réponds au dernier message de l'utilisateur en fonction du contexte de la conversation et des messages précédents.` +
-    `Prends également en comptes les faits notables : ${facts}, mais tu n'es pas obligé d'y faire allusion à chaque fois. C'est juste pour s'assurer qu'ils serons retenus et utilisés si nécessaire`
+    `Prends également en comptes les faits notables : ${facts.join(",")}, mais tu n'es pas obligé d'y faire allusion à chaque fois. C'est juste pour s'assurer qu'ils serons retenus et utilisés si nécessaire`
   );
 };
 
-export const getLLMFacts = (
-  conversation: Conversation,
-  messages: Message[],
-  actualFacts: string,
-) => {
+export const getLLMFacts = (messages: Message[]) => {
+  const user = Role.USER;
+  const assistant = Role.ASSISTANT;
   return (
-    `Retire de ces messages maximum 3 faits marquants, nécessaire d'être mémorisé dans le cadre d'une conversation.` +
-    `Les messages : ${messages.map((message) => message.content).join(",")}` +
-    `Je veux que ces faits marquants ne soient pas repris dans ceux-ci : ${actualFacts}` +
-    `Je veux que tu me retournes uniquement l'ensemble des faits marquants, ceux déjà présents et ceux que tu auras éventuellement ajoutés.` +
-    `Je veux uniquement ces faits, séparés par une virgule. Uniquement des mots clefs et vraiment utiles pour la suite.` +
-    `Si tu vois qu'il commence a y en avoir beaucoup (plus de 50), fusionne-les de la façon la plus juste et naturelle.` +
-    `Pour chaque fait, identifie s'il s'agit d'un fait appartenant au User ou à l'IA et note le.` +
-    `Tu peux les identifer car ton personnage est : ${conversation.character}`
+    `Retire de ces messages des faits marquants, nécessaire d'être mémorisé dans le cadre d'une conversation.` +
+    `A noter qu'il s'agit d'une conversation entre ${user} et ${assistant}` +
+    `Il ne faut donc que les faits marquants liés à ${user}` +
+    `Les messages de ${user} : ${messages.map((message) => message.role === user && message.content).join(",")}` +
+    `Les messages de ${assistant} : ${messages.map((message) => message.role === assistant && message.content).join(",")}` +
+    `Je veux uniquement ces faits, séparés par une virgule sans espaces, et en texte brut` +
+    `Je ne veux aucun autre signe de ponctuation (pas de points, pas de retour à la ligne, pas de puces), par exemple : "USER a un chien qui s'appelle Rex,USER aime les voyages,ASSISTANT n est pas très simpathique" ` +
+    `Je veux que chaque faits puisse être comprit indépendemment des autres, c'est très important` +
+    'Attention aussi a bien noter les adverbes et les conjonctions qui peuvent avoir du sens comme : aussi, donc, ... Quand on dit "J ai aussi un chien", le aussi a son importance car ça peut vouloir dire que USER a plusieurs chiens'
+  );
+};
+
+export const getLLMFixGreyZone = (newFact: string, oldFact: string) => {
+  return (
+    `Vérifie si ces deux informations sont les mêmes, différentes ou si l'une remplace l'autre` +
+    `La nouvelle information est : ${newFact} et l'ancienne est : ${oldFact}.` +
+    `Je veux une réponse en JSON strictement : {"status": "ADD" | "UPDATE" | "IGNORE"}` +
+    `"ADD" si différentes, "UPDATE" si la nouvelle remplace l'ancienne, et "IGNORE" s'il s'agit de la même information. `
   );
 };

@@ -54,7 +54,8 @@ export default function Page() {
         toast.error("Il y a eu une erreur");
         return;
       }
-      await saveLLMMessage();
+
+      await saveLLMMessage(input);
       await updateFacts();
       const response = await getMessages();
       if (!response.success) {
