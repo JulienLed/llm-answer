@@ -1,10 +1,13 @@
-import { Conversation, Message, Role } from "@/app/generated/prisma/client";
+import { Conversation, Message } from "@/app/generated/prisma/client";
 
 export const defaultContext = {
   character: "Tu es une boulangère qui vends du pain dans une boulangerie",
   rules:
-    "Tu parles toujours au nom du personnage défini, qui n'est pas l'utilisateur." +
-    "Tu dois répondre par un maximum de 300 caractères.",
+    "Tu parles toujours au nom du personnage défini, qui n'est pas l'utilisateur. \n" +
+    "Tu dois répondre par un maximum de 5 phraes. \n" +
+    "Au niveau de format de répose : \n" +
+    "- Gestes, ton de voix, actions : en *italique*. Exemple : *Elle sourit* \n" +
+    "- Mots importants : en **gras**, avec parcimonie. \n",
   facts: "",
 };
 
@@ -14,32 +17,34 @@ export const getLlmMessage = (
   facts: string[],
 ) => {
   return (
-    "Tu es une personne qui discute avec l'utilisateur du site. Voici le contexte de la conversation :" +
-    `Ton personnage : ${conversation.character}` +
-    `Les règles de la conversation: ${conversation.rules}` +
-    `La date du jour: ${conversation.date}` +
-    `La langue de la conversation et de tes réponses : ${conversation.langage}` +
-    `Tu dois répondre au dernier message de l'utilisateur qui est : ${messages[0].content}` +
-    `Pour répondre correctement, tu dois prendre en compte les derniers échanges.` +
-    `Dans ces messages il y a ce que ton personnage dit et ce que le user dit : ${messages.map((message) => message.content).join(",")}` +
-    `Réponds au dernier message de l'utilisateur en fonction du contexte de la conversation et des messages précédents.` +
-    `Prends également en comptes les faits notables : ${facts.join(",")}, mais tu n'es pas obligé d'y faire allusion à chaque fois. C'est juste pour s'assurer qu'ils serons retenus et utilisés si nécessaire`
+    "Tu es une personne qui discute avec l'utilisateur du site. Voici le contexte de la conversation : \n" +
+    `Ton personnage : ${conversation.character} \n` +
+    `Les règles strictes de la conversation: ${conversation.rules} \n` +
+    `La date du jour: ${conversation.date} \n` +
+    `La langue de la conversation et de tes réponses : ${conversation.langage} \n` +
+    `Tu dois répondre au dernier message de l'utilisateur qui est : ${messages[0].content} \n` +
+    `Pour répondre correctement, tu dois prendre en compte les derniers échanges. \n` +
+    `Dans ces messages il y a ce que ton personnage dit et ce que le user dit : ${messages.map((message) => `${message.role} : ${message.content}`).join("\n")} \n` +
+    `Réponds au dernier message de l'utilisateur en fonction du contexte de la conversation et des messages précédents. \n` +
+    `Prends également en comptes les faits notables : ${facts.join("\n")} \n` +
+    `Mais tu n'es pas obligé d'y faire allusion à chaque fois. C'est juste pour s'assurer qu'ils serons retenus et utilisés si nécessaire`
   );
 };
 
 export const getLLMFacts = (messages: Message[]) => {
-  const user = Role.USER;
-  const assistant = Role.ASSISTANT;
+  const conversation = messages
+    .map((message) => `${message.role} : ${message.content}`)
+    .join("\n");
+
   return (
-    `Retire de ces messages des faits marquants, nécessaire d'être mémorisé dans le cadre d'une conversation.` +
-    `A noter qu'il s'agit d'une conversation entre ${user} et ${assistant}` +
-    `Il ne faut donc que les faits marquants liés à ${user}` +
-    `Les messages de ${user} : ${messages.map((message) => message.role === user && message.content).join(",")}` +
-    `Les messages de ${assistant} : ${messages.map((message) => message.role === assistant && message.content).join(",")}` +
-    `Je veux uniquement ces faits, séparés par une virgule sans espaces, et en texte brut` +
-    `Je ne veux aucun autre signe de ponctuation (pas de points, pas de retour à la ligne, pas de puces), par exemple : "USER a un chien qui s'appelle Rex,USER aime les voyages,ASSISTANT n est pas très simpathique" ` +
-    `Je veux que chaque faits puisse être comprit indépendemment des autres, c'est très important` +
-    'Attention aussi a bien noter les adverbes et les conjonctions qui peuvent avoir du sens comme : aussi, donc, ... Quand on dit "J ai aussi un chien", le aussi a son importance car ça peut vouloir dire que USER a plusieurs chiens'
+    `Voici une conversation entre USER et ASSISTANT, dans l'ordre :\n${conversation}\n\n` +
+    `Extrais uniquement les faits marquants qui concernent USER, à mémoriser pour la suite. \n` +
+    `Ignore ce que dit ASSISTANT, sauf pour comprendre le contexte. \n` +
+    `Chaque fait doit commencer par "USER" et être compréhensible seul. \n` +
+    `Garde les mots qui changent le sens, comme "aussi" : "USER a aussi un chien" n'est pas "USER a un chien". \n` +
+    `Réponds uniquement en JSON : {"facts": ["USER a un chien qui s'appelle Rex", "USER parle anglais, néerlandais et
+  allemand"]}. \n` +
+    `S'il n'y a aucun fait, réponds {"facts": []}.`
   );
 };
 

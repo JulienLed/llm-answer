@@ -4,16 +4,6 @@ import { Mistral } from "@mistralai/mistralai";
 
 const client = new Mistral({
   apiKey: process.env.MISTRAL_API_KEY_NEW,
-  retryConfig: {
-    strategy: "backoff",
-    backoff: {
-      initialInterval: 1000, // 1re attente : 1 s
-      maxInterval: 10000, // jamais plus de 10 s entre deux essais
-      exponent: 2, // l'attente double à chaque échec
-      maxElapsedTime: 60000, // abandon après 1 min
-    },
-    retryConnectionErrors: true,
-  },
 });
 
 //Construction du message à envoyer au LLM
@@ -48,16 +38,18 @@ export const getFactsByMistral = async (messages: Message[]) => {
   const response = await client.chat.complete({
     model: "ministral-14b-2512",
     messages: [{ role: "user", content: content }],
+    responseFormat: { type: "json_object" },
   });
-  if (
-    response.choices[0].message?.content?.length === 0 ||
-    !response.choices[0].message?.content
-  )
+
+  const llmResponse = response.choices[0].message?.content;
+  if (typeof llmResponse !== "string")
     return { success: false as const, data: "Erreur avec le LLM" };
-  return {
-    success: true,
-    data: response.choices[0].message?.content.toString().split(","),
-  };
+
+  const parsed = JSON.parse(llmResponse);
+  if (!Array.isArray(parsed.facts))
+    return { success: false as const, data: "Erreur avec le LLM" };
+
+  return { success: true as const, data: parsed.facts as string[] };
 };
 
 //Obtention des embeddings
