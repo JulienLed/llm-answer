@@ -8,9 +8,8 @@ import {
   getFactStatusFromGreyZone,
   getFactsByMistral,
   mistralAPI,
-} from "@/lib/mistral";
+} from "@/lib/Mistral/mistral";
 import { cosineSimilarity } from "@/utils/embeddingsSimilarity";
-import { sleep } from "@/utils/sleep";
 
 //CHARACTER
 

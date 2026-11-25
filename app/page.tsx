@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import { redirect } from "next/navigation";
 import { toast } from "sonner";
+import ReactMarkdown from "react-markdown";
 
 export default function Page() {
   const [input, setInput] = useState<string>("");
@@ -92,7 +93,18 @@ export default function Page() {
                 </Card>
               ) : (
                 <Card key={index} className="max-w-1/2 bg-blue-200 self-end">
-                  <CardContent>{message.content}</CardContent>
+                  <CardContent>
+                    <ReactMarkdown
+                      components={{
+                        strong: ({ children }) => <strong>{children}</strong>,
+                        em: ({ children }) => (
+                          <em className="font-extralight block">{children}</em>
+                        ),
+                      }}
+                    >
+                      {message.content}
+                    </ReactMarkdown>
+                  </CardContent>
                 </Card>
               );
             })}
