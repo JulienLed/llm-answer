@@ -6,17 +6,19 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   deleteConversation,
   getConversation,
-  getMessages,
-  saveLLMMessage,
-  saveUserMessage,
-  updateFacts,
-} from "@/actions/datas";
+} from "@/actions/datas/conversation-actions";
 import { Message } from "./generated/prisma/client";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import { redirect } from "next/navigation";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
+import {
+  getMessages,
+  saveLLMMessage,
+  saveUserMessage,
+} from "@/actions/datas/messages-actions";
+import { updateFacts } from "@/actions/datas/facts-actions";
 
 export default function Page() {
   const [input, setInput] = useState<string>("");

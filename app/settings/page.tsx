@@ -1,6 +1,9 @@
 "use client";
 
-import { getCharacter, updateCharacter } from "@/actions/datas";
+import {
+  getCharacter,
+  updateCharacter,
+} from "@/actions/datas/character-actions";
 import { Button } from "@/components/ui/button";
 import {
   Card,
