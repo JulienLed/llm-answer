@@ -56,7 +56,11 @@ export default function Page() {
         return;
       }
 
-      await saveLLMMessage(input);
+      const llmMessage = await saveLLMMessage(input);
+      if (!llmMessage.success) {
+        toast.error(llmMessage.data);
+        return;
+      }
       await updateFacts();
       const response = await getMessages();
       if (!response.success) {
@@ -73,7 +77,7 @@ export default function Page() {
     startTransitionDelete(async () => {
       const response = await deleteConversation();
       if (response.success) {
-        toast.info(response.data);
+        toast.info("Conversation supprimée");
         redirect("/");
       }
     });

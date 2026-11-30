@@ -16,7 +16,7 @@ export default function RegistrationForm() {
         <form
           action={async (formData) => {
             const response = await getRegistrated(formData);
-            if (!response.success) setError(response.data);
+            if (!response.success) setError(response.error);
           }}
           className="flex flex-col items-center gap-5"
         >

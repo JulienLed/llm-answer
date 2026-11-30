@@ -19,11 +19,12 @@ model Conversation {
 
   ////Le contexte de la conversation
 
-  character String
-  rules     String
+  character      String
+  user_character String
+  rules          String
   //Français par défault. Il faudra créer un enum pour d'autres langues
-  langage   String   @default("français")
-  date      DateTime @default(now())
+  langage        String   @default("français")
+  date           DateTime @default(now())
 
   userId String @unique @default(cuid())
   user   User   @relation(fields: [userId], references: [id])
@@ -48,7 +49,7 @@ model Message {
   content   String
 
   //Relations
-  conversation   Conversation? @relation(fields: [conversationId], references: [id])
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   conversationId Int?
 }
 

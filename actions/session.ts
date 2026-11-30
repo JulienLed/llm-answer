@@ -33,8 +33,8 @@ export const getRegistrated = async (formData: FormData) => {
     );
     if (!isValidCredentials.success)
       return {
-        success: false,
-        data: "Quelque chose s'est ma passé, veuillez recommencer",
+        success: false as const,
+        error: "Quelque chose s'est mal passé, veuillez recommencer",
       };
     const { user, password } = isValidCredentials.data;
 
@@ -48,7 +48,8 @@ export const getRegistrated = async (formData: FormData) => {
       },
     });
   } catch (error) {
-    console.log(error);
+    console.error(error);
+    return { succes: false as const, error: "Il y a eu une erreur" };
   }
   redirect("/");
 };

@@ -45,6 +45,9 @@ export default function RootLayout({
           <Button>
             <Link href={"/"}>Accueil</Link>
           </Button>
+          <Button>
+            <Link href={"/settings"}>Paramètres</Link>
+          </Button>
           <SignOutForm />
         </header>
         <main className="flex-1 flex flex-col">{children}</main>
